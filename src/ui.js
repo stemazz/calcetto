@@ -218,6 +218,9 @@ export function testoInvitoPartita(p) {
     `${CALENDARIO} ${fmtData(p.data)} alle ${p.ora.slice(0, 5)}`,
     p.luogo ? `${PIN} ${p.luogo}` : null,
     `${PERSONE} Posti disponibili: ${p.max_giocatori}`,
+    p.formato === 'torneo'
+      ? `🏆 Mini-torneo serale: 3 squadre (Verde, Rossa, Gialla), 6 gare da 18' con voti e ruoli, poi cena tutti insieme!`
+      : null,
     '',
     `Iscriviti qui ${PUNTA_DITO} ${link}`,
   ].filter(Boolean);

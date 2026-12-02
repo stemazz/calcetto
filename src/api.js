@@ -146,6 +146,31 @@ export async function risultatiPartita(matchId) {
 export const impostaRisultati = (matchId, risultati, marcatori) =>
   rpc('imposta_risultati', { p_match: matchId, p_risultati: risultati, p_marcatori: marcatori });
 
+// -------------------------------- TORNEO -----------------------------------
+// Mini-torneo serale a 3 squadre / 6 gare (vedi src/torneo.js e
+// supabase/migration-torneo.sql). Chi legge deve fare .catch(() => []) così
+// l'app continua a funzionare anche prima di aver eseguito la migrazione.
+/** Le 6 gare di un torneo con i risultati salvati (gol null = non ancora giocata) */
+export async function gareTorneo(matchId) {
+  const { data, error } = await sb.from('torneo_gare')
+    .select('numero, turno, squadra_a, squadra_b, riposa, gol_a, gol_b')
+    .eq('match_id', matchId).order('numero');
+  if (error) throw new Error(messaggio(error));
+  return data || [];
+}
+/** Tutte le gare giocate di tutti i tornei (per V/P/S e albo d'oro in Statistiche) */
+export async function tutteLeGareTorneo() {
+  const { data, error } = await sb.from('torneo_gare')
+    .select('match_id, numero, squadra_a, squadra_b, gol_a, gol_b')
+    .not('gol_a', 'is', null).not('gol_b', 'is', null);
+  if (error) throw new Error(messaggio(error));
+  return data || [];
+}
+/** Admin: salva i risultati delle gare (anche parziali) + marcatori.
+ *  Ritorna true quando i 6 risultati ci sono (partita chiusa, votazione aperta). */
+export const impostaTorneo = (matchId, gare, marcatori, spareggio) =>
+  rpc('imposta_torneo', { p_match: matchId, p_gare: gare, p_marcatori: marcatori, p_spareggio: spareggio || null });
+
 // ---------------------------------- VOTI -----------------------------------
 export async function mieiVoti(matchId, userId) {
   const { data, error } = await sb.from('votes')

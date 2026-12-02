@@ -47,3 +47,12 @@
 ---
 💡 **Tutto il resto** (iscriversi, votare, vedere statistiche) i giocatori lo fanno da soli
 dalla app: Home → iscrizione rapida; menu ⭐ Voti → vota gli avversari; menu 📊 Statistiche.
+
+## 8️⃣ Mini-torneo serale a 3 squadre (6 gare)
+**Prima volta:** esegui `supabase/migration-torneo.sql` nel SQL Editor di Supabase (è idempotente, si può rilanciare).
+
+1. **Crea la partita:** Admin → Nuova partita → *Formato* = "Mini-torneo triangolare". Posti (15), squadre (3) e giocatori per squadra (5) si impostano da soli. Gli utenti si iscrivono come a una partita normale (l'invito WhatsApp indica il formato).
+2. **Forma le squadre e i ruoli** come al solito: A = 🟢 Verde, B = 🔴 Rossa, C = 🟡 Gialla. Allenatore/Jolly/Giocatore funzionano come prima.
+3. **Nella pagina della partita** tutti vedono il calendario delle 6 gare, la classifica (3/1/0 punti; parità: scontri diretti, differenza reti, gol fatti, rigori), la quota campo (la prima non paga, gli altri 10 versano 10 €) e i cambi portiere (0'00, 3'30, 7'00, 10'30, 14'00).
+4. **Risultati:** Admin → Gestisci partita → "Risultati del torneo". Puoi salvare gara per gara durante la serata. Se restano pari al 1° posto, scegli la squadra che ha vinto i rigori.
+5. **Alla 6ª gara completata** la partita passa a "giocata", si apre la votazione (si vota solo chi era in squadra avversaria; gli allenatori sono votabili da tutti) e i marcatori vengono salvati. Statistiche (V/P/S) contano ogni singola gara.

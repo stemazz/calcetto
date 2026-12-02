@@ -143,8 +143,9 @@ function rigaPartita(p, mie, userId) {
         // FIX: con 3+ squadre senza sfida diretta A-B questi campi sono null
         // (i risultati veri sono nel dettaglio partita) — niente più "null–null"
         p.stato === 'giocata'
-          ? (p.gol_squadra_a !== null ? ` · ${p.gol_squadra_a}–${p.gol_squadra_b}` : ' · risultato in dettaglio')
-          : '',
+          ? (p.formato === 'torneo' ? ' · 🏆 mini-torneo'
+            : p.gol_squadra_a !== null ? ` · ${p.gol_squadra_a}–${p.gol_squadra_b}` : ' · risultato in dettaglio')
+          : (p.formato === 'torneo' ? ' · 🏆 mini-torneo' : ''),
       ]),
     ]),
     p.stato === 'programmata' ? btn : null,

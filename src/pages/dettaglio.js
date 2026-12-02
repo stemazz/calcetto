@@ -6,12 +6,13 @@ import { state, sonoAdmin, sonoAdminOTuttofare, profiloPerId } from '../state.js
 import {
   singolaPartita, iscrittiPartita, squadrePartita, marcatoriPartita, risultatiPartita,
   votiConCommentiPartita, medieVotiPartita, mioMVPScelto, risultatoMVP, candidatiMVP,
-  assegnaMagliettaIconica, fotoPartita, caricaFotoPartita, eliminaFotoPartita,
+  assegnaMagliettaIconica, fotoPartita, caricaFotoPartita, eliminaFotoPartita, gareTorneo,
 } from '../api.js';
 import {
   el, fmtData, fmtScadenza, avatar, nomeProfilo, toast, spinner, vuoto, scaricaICS,
   testoInvitoPartita, condividiWhatsApp, ridimensiona,
 } from '../ui.js';
+import { carteTorneoRisultati, carteTorneoSquadre, PALETTE_TORNEO } from './torneo-vista.js';
 
 const COLORI_SQUADRA = {
   A: { bg: '#e9f2fc', fg: '#2273d2', nome: 'Squadra A' },
@@ -34,6 +35,11 @@ export async function renderizzaDettaglio(app, id) {
   ]);
   app.innerHTML = '';
 
+  // Mini-torneo serale (3 squadre, 6 gare): vedi src/torneo.js. Le gare si
+  // leggono dopo aver saputo il formato; .catch => app ok anche senza migrazione.
+  const torneo = p.formato === 'torneo';
+  const gareDb = torneo ? await gareTorneo(id).catch(() => []) : [];
+
   const num = iscritti.filter(g => !g.in_attesa).length;
   const inAttesa = iscritti.length - num;
 
@@ -50,7 +56,8 @@ export async function renderizzaDettaglio(app, id) {
       el('span', { class: 'badge', style: 'background:rgba(255,255,255,.2);color:#fff' },
         [`👥 ${num}/${p.max_giocatori}` + (inAttesa ? ` (+${inAttesa} attesa)` : '')]),
       el('span', { class: 'badge', style: 'background:rgba(255,255,255,.2);color:#fff' },
-        [`🧢 ${p.num_squadre || 2} sq × ${p.giocatori_per_squadra || 5}`]),
+        [torneo ? '🏆 Mini-torneo · 3 squadre × 5'
+                : `🧢 ${p.num_squadre || 2} sq × ${p.giocatori_per_squadra || 5}`]),
     ]),
     p.stato !== 'annullata' ? el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' }, [
       el('button', {
@@ -67,6 +74,10 @@ export async function renderizzaDettaglio(app, id) {
     ]) : null,
   ]));
 
+  // Torneo: programma delle 6 gare con risultati + classifica (visibili già prima
+  // della serata e che si aggiornano man mano che l'admin inserisce i gol)
+  if (torneo && p.stato !== 'annullata') app.append(...carteTorneoRisultati(p, gareDb));
+
   // Risultato e marcatori
   // FIX: con 3+ squadre ci sono PIÙ risultati (uno per coppia), non più solo
   // gol_squadra_a/b — che restano valorizzati solo quando esiste una sfida
@@ -82,14 +93,16 @@ export async function renderizzaDettaglio(app, id) {
       ]),
       el('span', { class: 'badge badge-arancio' }, [`${m.gol} ⚽`]),
     ]));
-    const righeRisultati = risultati.length
+    // Nel torneo i risultati sono nelle 6 gare qui sopra: la card mostra solo i marcatori
+    const righeRisultati = torneo ? [] : risultati.length
       ? risultati.map(r => el('div', {
           style: 'font-size:' + (risultati.length > 1 ? '20px' : '30px') +
             ';font-weight:900;text-align:center;margin-bottom:4px' },
           [`Squadra ${r.squadra_a} ${r.gol_a} – ${r.gol_b} Squadra ${r.squadra_b}`]))
       : [el('div', { class: 'vuoto' }, ['Risultato non ancora inserito'])];
     app.append(el('div', { class: 'card' }, [
-      el('div', { class: 'card-titolo' }, ['🏁 Risultato' + (risultati.length > 1 ? 'i' : '')]),
+      el('div', { class: 'card-titolo' },
+        [torneo ? '⚽ Marcatori della serata' : '🏁 Risultato' + (risultati.length > 1 ? 'i' : '')]),
       ...righeRisultati,
       el('div', { style: 'height:6px' }),
       marcatori.length ? righeM : el('div', { class: 'vuoto' }, ['Nessun marcatore registrato']),
@@ -119,12 +132,13 @@ export async function renderizzaDettaglio(app, id) {
   // Squadre multi-colonna
   if (squadre.length) {
     const nCol = Math.max(2, Math.min(4, p.num_squadre || 2));
+    const palette = torneo ? PALETTE_TORNEO : COLORI_SQUADRA;
     const cols = ['A','B','C','D'].slice(0, nCol).map(lettera => {
       const giocatori = squadre.filter(g => (g.squadra || '').toUpperCase() === lettera);
       const allenatore = giocatori.find(g => g.ruolo === 'allenatore');
       const jolly = giocatori.filter(g => g.ruolo === 'jolly');
       const normali = giocatori.filter(g => g.ruolo !== 'allenatore' && g.ruolo !== 'jolly');
-      const col = COLORI_SQUADRA[lettera];
+      const col = palette[lettera];
       const riga = (g, etichettaRuolo) => el('div', { class: 'riga', style: 'padding:5px 0;border:none' }, [
         avatar(g, 30),
         el('div', { class: 'riga-testo' }, [
@@ -159,6 +173,7 @@ export async function renderizzaDettaglio(app, id) {
       el('div', { class: 'card-titolo' }, ['👥 Squadre']),
       el('div', { class: 'squadre-grid', style: `grid-template-columns:repeat(${nCol},1fr)` }, cols),
     ]));
+    if (torneo) app.append(...carteTorneoSquadre(squadre));
   }
 
   // Voti con commenti anonimi (solo giocatori che hanno partecipato)

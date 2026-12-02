@@ -46,7 +46,8 @@ export async function renderizzaVoti(app, matchId) {
       el('div', { class: 'riga-testo' }, [
         el('div', { class: 'riga-titolo' }, [fmtData(p.data)]),
         el('div', { class: 'riga-sub' },
-          [p.gol_squadra_a !== null ? `${p.gol_squadra_a}–${p.gol_squadra_b}` : 'risultato in dettaglio']),
+          [p.formato === 'torneo' ? '🏆 Mini-torneo · risultati in dettaglio'
+            : p.gol_squadra_a !== null ? `${p.gol_squadra_a}–${p.gol_squadra_b}` : 'risultato in dettaglio']),
       ]),
       el('a', { class: 'btn btn-ghost btn-mini', href: `#/partita/${p.id}` }, ['Dettagli']),
     ])) : vuoto('Ancora nessuna partita giocata.'),
@@ -94,8 +95,10 @@ async function schedaVotazione(app, matchId) {
     el('div', { class: 'hero-etichetta' }, ['⭐ Votazione']),
     el('div', { class: 'hero-data', style: 'font-size:20px' }, [fmtData(p.data)]),
     el('div', { class: 'hero-luogo' },
-      [`Risultato: A ${p.gol_squadra_a ?? '?'} – ${p.gol_squadra_b ?? '?'} B` +
-       (p.num_squadre > 2 ? ` · ${p.num_squadre} squadre` : '')]),
+      [p.formato === 'torneo'
+        ? '🏆 Mini-torneo triangolare · 6 gare · Verde, Rossa, Gialla'
+        : `Risultato: A ${p.gol_squadra_a ?? '?'} – ${p.gol_squadra_b ?? '?'} B` +
+          (p.num_squadre > 2 ? ` · ${p.num_squadre} squadre` : '')]),
     el('div', { style: 'display:flex;gap:8px' }, [
       aperta ? el('span', { class: 'badge', style: 'background:#fff;color:var(--verde-scuro)' }, ['APERTA'])
              : el('span', { class: 'badge', style: 'background:rgba(255,255,255,.25);color:#fff' }, ['CHIUSA']),

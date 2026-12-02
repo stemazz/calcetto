@@ -6,7 +6,7 @@
 // ============================================================================
 import { state, profiloPerId } from '../state.js';
 import { sb } from '../supabase.js';
-import { getImpostazioni, listaSondaggi, risultatiSondaggio } from '../api.js';
+import { getImpostazioni, listaSondaggi, risultatiSondaggio, tutteLeGareTorneo } from '../api.js';
 import { el, avatar, nomeProfilo, spinner, vuoto, fmtData } from '../ui.js';
 
 const MEDAGLIE = ['🥇', '🥈', '🥉'];
@@ -30,7 +30,10 @@ export async function renderizzaStatistiche(app, profiloId) {
   ]);
   const partite = m.data || [], squadre = sq.data || [], gol = gl.data || [], voti = vt.data || [];
   const mvpVoti = mvpv.data || [];
-  const risultati = rc.data || [];
+  // Mini-tornei: ogni gara giocata conta come una sfida (V/P/S per giocatore),
+  // stessa forma di risultati_coppie. Senza migrazione la lista è vuota.
+  const gareTorneoAll = await tutteLeGareTorneo().catch(() => []);
+  const risultati = [...(rc.data || []), ...gareTorneoAll];
 
   // Storico premi: solo i sondaggi già chiusi (quelli aperti non mostrano
   // risultati qui, stessa scelta fatta in Cassa e Premi). Non dipende dal
