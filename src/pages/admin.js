@@ -21,9 +21,11 @@ import {
   selectVoto, ridimensiona, anteprimaImg, testoInvitoPartita, condividiWhatsApp,
 } from '../ui.js';
 import {
-  SQUADRE_TORNEO, GIOCATORI_PER_SQUADRA_TORNEO, GIOCATORI_TOTALI_TORNEO,
-  nomeSquadraTorneo, garePerNumero, classificaTorneo,
+  SQUADRE_TORNEO, nomeSquadraTorneo, numeroGare, letterePerSquadre, giriPartita,
+  MIN_SQUADRE_TORNEO, MAX_SQUADRE_TORNEO, MIN_GIOCATORI_SQUADRA_TORNEO, MAX_GIOCATORI_SQUADRA_TORNEO,
+  DURATA_GARA_MIN,
 } from '../torneo.js';
+import { sezioneRisultatiTorneo } from './torneo-risultati.js';
 
 export async function renderizzaAdmin(app) {
   app.innerHTML = '';
@@ -63,8 +65,69 @@ function selectFormato(valore) {
   return el('select', { class: 'input' }, [
     el('option', { value: 'standard', ...(valore !== 'torneo' ? { selected: '' } : {}) }, ['⚽ Partita normale']),
     el('option', { value: 'torneo', ...(valore === 'torneo' ? { selected: '' } : {}) },
-      ['🏆 Mini-torneo serale (3 squadre, 6 gare)']),
+      ['🏆 Mini-torneo serale (3–6 squadre)']),
   ]);
+}
+
+/** <select> dei giri del torneo */
+function selectGiri(valore) {
+  return el('select', { class: 'input' }, [
+    el('option', { value: '2', ...(Number(valore) === 2 ? { selected: '' } : {}) }, ['Andata e ritorno']),
+    el('option', { value: '1', ...(Number(valore) === 1 ? { selected: '' } : {}) }, ['Solo andata']),
+  ]);
+}
+
+const limita = (v, min, max, def) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.max(min, Math.min(max, n)) : def;
+};
+
+/** Parametri del torneo letti dai campi del form (con valori sempre validi) */
+const parametriTorneo = (fNumSq, fGiocSq, fGiri) => {
+  const n = limita(fNumSq.value, MIN_SQUADRE_TORNEO, MAX_SQUADRE_TORNEO, 3);
+  const per = limita(fGiocSq.value, MIN_GIOCATORI_SQUADRA_TORNEO, MAX_GIOCATORI_SQUADRA_TORNEO, 5);
+  return { n, per, giri: Number(fGiri.value) === 1 ? 1 : 2, posti: n * per };
+};
+
+/**
+ * Collega i campi del form partita al formato: con "torneo" squadre (3–6),
+ * giocatori per squadra (3–12) e giri (andata/ritorno) sono modificabili, i
+ * posti si calcolano da soli (squadre × giocatori) e un riepilogo mostra
+ * quante gare ne escono. Ritorna applica(torneo, { reset }) da chiamare al
+ * cambio di formato.
+ */
+function collegaCampiTorneo({ fPosti, fNumSq, fGiocSq, fGiri, rigaGiri, avviso, valoriStandard }) {
+  let attivo = false;
+  const aggiorna = () => {
+    if (!attivo) return;
+    const { n, per, giri, posti } = parametriTorneo(fNumSq, fGiocSq, fGiri);
+    fPosti.value = posti;
+    avviso.textContent = `🏆 ${n} squadre × ${per} = ${posti} giocatori · ` +
+      `${numeroGare(n, giri)} gare da ${DURATA_GARA_MIN}' (${giri === 2 ? 'andata e ritorno' : 'solo andata'}). ` +
+      'I posti sono calcolati in automatico.';
+  };
+  fNumSq.addEventListener('input', aggiorna);
+  fGiocSq.addEventListener('input', aggiorna);
+  fGiri.addEventListener('change', aggiorna);
+  // cambiando il numero di squadre propone i giri "giusti": 3 squadre = andata e ritorno (formato del documento), più squadre = solo andata
+  fNumSq.addEventListener('change', () => {
+    if (!attivo) return;
+    fGiri.value = limita(fNumSq.value, MIN_SQUADRE_TORNEO, MAX_SQUADRE_TORNEO, 3) === 3 ? '2' : '1';
+    aggiorna();
+  });
+  return (torneo, { reset = false } = {}) => {
+    attivo = torneo;
+    fPosti.disabled = torneo;
+    fNumSq.min = torneo ? MIN_SQUADRE_TORNEO : 2;
+    fNumSq.max = torneo ? MAX_SQUADRE_TORNEO : 4;
+    rigaGiri.style.display = torneo ? '' : 'none';
+    avviso.style.display = torneo ? '' : 'none';
+    if (reset) {
+      if (torneo) { fNumSq.value = 3; fGiocSq.value = 5; fGiri.value = '2'; }
+      else if (valoriStandard) { fPosti.value = valoriStandard.posti; fNumSq.value = valoriStandard.sq; fGiocSq.value = valoriStandard.per; }
+    }
+    aggiorna();
+  };
 }
 
 /* ================= PARTITE ================= */
@@ -78,32 +141,30 @@ async function schedaPartite(contenuto) {
   const fPosti = el('input', { class: 'input', type: 'number', min: 4, max: 30, value: 10 });
   const fNumSq = el('input', { class: 'input', type: 'number', min: 2, max: 4, value: 2 });
   const fGiocSq = el('input', { class: 'input', type: 'number', min: 3, max: 12, value: 5 });
-  // Formato: "Partita normale" oppure il mini-torneo serale a 3 squadre / 6 gare
-  // (docs: "Torneo triangolare a rotazione bilanciata"). Il torneo fissa da solo
-  // 15 posti, 3 squadre, 5 giocatori per squadra.
+  // Formato: "Partita normale" oppure mini-torneo serale (docs: "Torneo
+  // triangolare a rotazione bilanciata", esteso a 3–6 squadre). Nel torneo
+  // squadre, giocatori per squadra e giri si scelgono qui; i posti sono squadre × giocatori.
   const fFormato = selectFormato('standard');
-  const avvisoTorneo = el('div', { class: 'riga-sub', style: 'display:none;margin-top:4px' }, [
-    `🏆 Torneo triangolare: ${GIOCATORI_TOTALI_TORNEO} giocatori in 3 squadre da ${GIOCATORI_PER_SQUADRA_TORNEO}, ` +
-    '6 gare da 18\' con rotazione. Posti e squadre sono impostati in automatico.']);
-  fFormato.addEventListener('change', () => {
-    const torneo = fFormato.value === 'torneo';
-    if (torneo) { fPosti.value = GIOCATORI_TOTALI_TORNEO; fNumSq.value = 3; fGiocSq.value = GIOCATORI_PER_SQUADRA_TORNEO; }
-    else { fPosti.value = 10; fNumSq.value = 2; fGiocSq.value = 5; }
-    for (const f of [fPosti, fNumSq, fGiocSq]) f.disabled = torneo;
-    avvisoTorneo.style.display = torneo ? '' : 'none';
-  });
+  const fGiri = selectGiri(2);
+  const avvisoTorneo = el('div', { class: 'riga-sub', style: 'display:none;margin-top:4px' });
+  const rigaGiri = el('div', { class: 'campo', style: 'display:none' },
+    [el('label', { class: 'campo-label' }, ['Calendario']), fGiri]);
+  const applicaFormato = collegaCampiTorneo({ fPosti, fNumSq, fGiocSq, fGiri, rigaGiri, avviso: avvisoTorneo,
+    valoriStandard: { posti: 10, sq: 2, per: 5 } });
+  fFormato.addEventListener('change', () => applicaFormato(fFormato.value === 'torneo', { reset: true }));
   const btnNuova = el('button', { class: 'btn btn-primary btn-blocco' }, ['➕ Crea partita']);
   btnNuova.addEventListener('click', async () => {
     btnNuova.disabled = true;
     try {
       const torneo = fFormato.value === 'torneo';
+      const t = parametriTorneo(fNumSq, fGiocSq, fGiri);
       await creaPartita({ data: fData.value, ora: fOra.value, luogo: fLuogo.value.trim(),
-        max_giocatori: torneo ? GIOCATORI_TOTALI_TORNEO : Number(fPosti.value),
-        num_squadre: torneo ? 3 : Number(fNumSq.value),
-        giocatori_per_squadra: torneo ? GIOCATORI_PER_SQUADRA_TORNEO : Number(fGiocSq.value),
-        // la colonna "formato" esiste solo dopo migration-torneo.sql: la mandiamo
-        // soltanto per i tornei, così le partite normali funzionano comunque
-        ...(torneo ? { formato: 'torneo' } : {}) });
+        max_giocatori: torneo ? t.posti : Number(fPosti.value),
+        num_squadre: torneo ? t.n : Number(fNumSq.value),
+        giocatori_per_squadra: torneo ? t.per : Number(fGiocSq.value),
+        // "formato" e "torneo_giri" esistono solo dopo le migrazioni del torneo: li
+        // mandiamo soltanto per i tornei, così le partite normali funzionano comunque
+        ...(torneo ? { formato: 'torneo', torneo_giri: t.giri } : {}) });
       toast(torneo ? 'Torneo creato! 🏆' : 'Partita creata! 📅'); await schedaPartite(contenuto); return;
     } catch (e) { toast(e.message, 'errore'); }
     btnNuova.disabled = false;
@@ -119,9 +180,10 @@ async function schedaPartite(contenuto) {
       el('div', { class: 'campo' }, [el('label',{class:'campo-label'},['Formato']), fFormato, avvisoTorneo]),
       el('div', { class: 'form-riga' }, [
         el('div', { class: 'campo' }, [el('label',{class:'campo-label'},['Posti massimi']), fPosti]),
-        el('div', { class: 'campo' }, [el('label',{class:'campo-label'},['N° squadre (2-4)']), fNumSq]),
+        el('div', { class: 'campo' }, [el('label',{class:'campo-label'},['N° squadre (standard 2-4, torneo 3-6)']), fNumSq]),
       ]),
-      el('div', { class: 'campo' }, [el('label',{class:'campo-label'},['Giocatori per squadra']), fGiocSq]),
+      el('div', { class: 'campo' }, [el('label',{class:'campo-label'},['Giocatori per squadra (3-12)']), fGiocSq]),
+      rigaGiri,
       btnNuova,
     ]),
   ]));
@@ -155,7 +217,7 @@ function rigaGestionePartita(p, contenuto) {
         el('div', { class: 'riga-titolo' }, [fmtData(p.data) + ' · ' + p.ora.slice(0, 5)]),
         el('div', { class: 'riga-sub' },
           [(p.luogo || '—') + (p.formato === 'torneo'
-            ? ' · 🏆 Torneo triangolare'
+            ? ` · 🏆 Torneo ${p.num_squadre || 3} squadre × ${p.giocatori_per_squadra || 5}`
             : ` · ${p.num_squadre || 2} squadre × ${p.giocatori_per_squadra || 5}`)]),
       ]),
       p.stato === 'programmata' ? el('button', { class: 'btn btn-ghost btn-mini',
@@ -197,19 +259,23 @@ async function riempiGestione(p, box, contenuto) {
   const eOra = el('input', { class: 'input', type: 'time', value: p.ora.slice(0, 5) });
   const eLuogo = el('input', { class: 'input', value: p.luogo });
   const ePosti = el('input', { class: 'input', type: 'number', min: 4, max: 30, value: p.max_giocatori });
-  const eNumSq = el('input', { class: 'input', type: 'number', min: 2, max: 4, value: p.num_squadre || 2 });
+  const eNumSq = el('input', { class: 'input', type: 'number', min: 2, max: 6, value: p.num_squadre || 2 });
   const eGiocSq = el('input', { class: 'input', type: 'number', min: 3, max: 12, value: p.giocatori_per_squadra || 5 });
   // Formato (normale / mini-torneo). A partita già giocata non si cambia più:
   // i risultati sono salvati in modo diverso nei due formati.
   const eFormato = selectFormato(p.formato);
   eFormato.disabled = p.stato === 'giocata';
-  const bloccaCampiTorneo = (t) => { for (const f of [ePosti, eNumSq, eGiocSq]) f.disabled = t; };
-  bloccaCampiTorneo(torneo);
-  eFormato.addEventListener('change', () => {
-    const t = eFormato.value === 'torneo';
-    if (t) { ePosti.value = GIOCATORI_TOTALI_TORNEO; eNumSq.value = 3; eGiocSq.value = GIOCATORI_PER_SQUADRA_TORNEO; }
-    bloccaCampiTorneo(t);
-  });
+  const eGiri = selectGiri(giriPartita(p));
+  const avvisoEdit = el('div', { class: 'riga-sub', style: 'display:none;margin-top:4px' });
+  const rigaGiriEdit = el('div', { class: 'campo', style: 'display:none' },
+    [el('label', { class: 'campo-label' }, ['Calendario']), eGiri]);
+  const applicaFormatoEdit = collegaCampiTorneo({ fPosti: ePosti, fNumSq: eNumSq, fGiocSq: eGiocSq,
+    fGiri: eGiri, rigaGiri: rigaGiriEdit, avviso: avvisoEdit });
+  applicaFormatoEdit(torneo);
+  // Se nel torneo ci sono già dei risultati, squadre e giri non si cambiano più (il calendario non coinciderebbe)
+  const torneoGiaGiocato = torneo && gareSalvate.some(g => g.gol_a != null);
+  if (torneoGiaGiocato) { eNumSq.disabled = true; eGiri.disabled = true; eGiocSq.disabled = true; }
+  eFormato.addEventListener('change', () => applicaFormatoEdit(eFormato.value === 'torneo', { reset: eFormato.value === 'torneo' }));
   blocco.append(el('div', { class: 'sezione-titolo' }, ['✏️ Dati partita']));
   blocco.append(el('div', { class: 'form' }, [
     el('div', { class: 'form-riga' }, [
@@ -223,18 +289,24 @@ async function riempiGestione(p, box, contenuto) {
       el('div', { class: 'campo' }, [el('label',{class:'campo-label'},['N° squadre']), eNumSq]),
       el('div', { class: 'campo' }, [el('label',{class:'campo-label'},['Gioc/squadra']), eGiocSq]),
     ]),
+    rigaGiriEdit, avvisoEdit,
+    torneoGiaGiocato ? el('div', { class: 'riga-sub' }, ['Ci sono già risultati: squadre, giocatori e calendario non si possono più cambiare.']) : null,
     el('button', { class: 'btn btn-primary btn-mini', onclick: async (e) => {
       e.target.disabled = true;
       try {
         const diventaTorneo = eFormato.value === 'torneo';
-        await modificaPartita(p.id, { data: eData.value, ora: eOra.value,
+        const t = parametriTorneo(eNumSq, eGiocSq, eGiri);
+        const patch = { data: eData.value, ora: eOra.value,
           luogo: eLuogo.value.trim(),
-          max_giocatori: diventaTorneo ? GIOCATORI_TOTALI_TORNEO : Number(ePosti.value),
-          num_squadre: diventaTorneo ? 3 : Number(eNumSq.value),
-          giocatori_per_squadra: diventaTorneo ? GIOCATORI_PER_SQUADRA_TORNEO : Number(eGiocSq.value),
-          // "formato" esiste solo dopo migration-torneo.sql: lo mandiamo solo se cambia
-          ...(diventaTorneo !== torneo ? { formato: diventaTorneo ? 'torneo' : 'standard' } : {}) });
+          max_giocatori: diventaTorneo ? t.posti : Number(ePosti.value),
+          num_squadre: diventaTorneo ? t.n : Number(eNumSq.value),
+          giocatori_per_squadra: diventaTorneo ? t.per : Number(eGiocSq.value),
+          // colonne introdotte dalle migrazioni del torneo: le mandiamo solo se servono
+          ...(diventaTorneo !== torneo ? { formato: diventaTorneo ? 'torneo' : 'standard' } : {}),
+          ...(diventaTorneo && t.giri !== giriPartita(p) ? { torneo_giri: t.giri } : {}) };
+        await modificaPartita(p.id, patch);
         p.formato = diventaTorneo ? 'torneo' : 'standard';
+        Object.assign(p, patch);
         toast('Partita aggiornata.'); await riempiGestione(p, box, contenuto); return;
       } catch (err) { toast(err.message, 'errore'); }
       e.target.disabled = false;
@@ -293,10 +365,10 @@ async function riempiGestione(p, box, contenuto) {
   // Squadre (formazione)
   blocco.append(el('div', { class: 'sezione-titolo' }, [
     torneo
-      ? '🧢 Squadre del torneo (tocca il nome: Verde → Rossa → Gialla → fuori) · 5 per squadra'
+      ? `🧢 Squadre del torneo (tocca il nome: ${letterePerSquadre(p.num_squadre || 3).map(nomeSquadraTorneo).join(' → ')} → fuori) · ${p.giocatori_per_squadra || 5} per squadra`
       : `🧢 Squadre (tocca: A→B→C→D→fuori). N=${p.num_squadre || 2} · max/g=${p.giocatori_per_squadra || 5}`]));
-  const nSq = Math.max(2, Math.min(4, p.num_squadre || 2));
-  const letters = ['A','B','C','D'].slice(0, nSq);
+  const nSq = Math.max(2, Math.min(torneo ? 6 : 4, p.num_squadre || 2));
+  const letters = letterePerSquadre(nSq);
   const colonne = el('div', { class: 'squadre-grid', style: `grid-template-columns:repeat(${nSq},1fr)` });
   for (const lettera of letters) {
     const giocatori = squadre.filter(g => (g.squadra || '').toUpperCase() === lettera);
@@ -354,12 +426,11 @@ async function riempiGestione(p, box, contenuto) {
   const selJolly = el('select', { class: 'input', style: 'min-height:40px;max-width:200px' },
     [el('option', { value: '' }, ['— scegli giocatore —']),
      ...iscritti.filter(x => !x.in_attesa).map(g => el('option', { value: g.id }, [nomeProfilo(g)]))]);
-  const cbA = el('input', { type: 'checkbox' }), cbB = el('input', { type: 'checkbox' }),
-        cbC = el('input', { type: 'checkbox' }), cbD = el('input', { type: 'checkbox' });
+  const cbJolly = letters.map(() => el('input', { type: 'checkbox' }));
   const cbBox = el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin-top:6px' },
-    ['A','B','C','D'].slice(0, nSq).map((l, i) => el('label',
+    letters.map((l, i) => el('label',
       { style: 'display:flex;gap:4px;align-items:center;font-weight:600' },
-      [[cbA, cbB, cbC, cbD][i], ' ' + nomeSq(l)])));
+      [cbJolly[i], ' ' + nomeSq(l)])));
   blocco.append(el('div', { class: 'form-riga', style: 'flex-direction:column' }, [
     selJolly, cbBox,
     el('button', { class: 'btn btn-arancio btn-mini', onclick: async (e) => {
@@ -367,8 +438,7 @@ async function riempiGestione(p, box, contenuto) {
       try {
         const id = selJolly.value;
         if (!id) { toast('Scegli prima un giocatore.', 'errore'); e.target.disabled = false; return; }
-        const squadreJolly = [cbA, cbB, cbC, cbD].slice(0, nSq)
-          .map((cb, i) => cb.checked ? ['A','B','C','D'][i] : null).filter(Boolean);
+        const squadreJolly = cbJolly.map((cb, i) => cb.checked ? letters[i] : null).filter(Boolean);
         if (!squadreJolly.length) {
           await segnaJolly(p.id, id, null);
           toast('Jolly rimosso.');
@@ -587,159 +657,6 @@ async function riempiGestione(p, box, contenuto) {
 
   box.innerHTML = '';
   box.append(blocco);
-}
-
-/** Sezione "Risultati" per le partite in formato torneo: le 6 gare del
- *  calendario (andata/ritorno), classifica provvisoria in tempo reale,
- *  spareggio rigori e marcatori. I risultati si possono salvare anche a gare
- *  ancora in corso; con tutte e 6 compilate la partita si chiude e si apre la
- *  votazione (logica nella funzione SQL imposta_torneo). */
-function sezioneRisultatiTorneo({ p, blocco, squadre, iscritti, golEsistenti, gareSalvate, ricarica }) {
-  const gare = garePerNumero(gareSalvate);
-  const lettere = ['A', 'B', 'C'];
-  const valore = (inp) => (inp.value === '' ? null : Number(inp.value));
-
-  blocco.append(el('div', { class: 'sezione-titolo' }, ["🏁 Risultati del torneo (6 gare da 18')"]));
-  blocco.append(el('div', { class: 'riga-sub', style: 'margin-bottom:8px' }, [
-    'Inserisci i gol man mano che si gioca, anche una gara alla volta. ' +
-    'Quando tutte e 6 le gare hanno un risultato la partita si chiude e si apre la votazione.']));
-
-  const inputs = new Map(); // numero -> { a, b }
-  const anteprima = el('div', { class: 'riga-sub', style: 'margin:8px 0;font-weight:700;line-height:1.5' });
-  const selSpareggio = el('select', { class: 'input', style: 'min-height:40px' }, [
-    el('option', { value: '' }, ['— nessuno —']),
-    ...lettere.map(l => el('option',
-      { value: l, ...(p.torneo_spareggio === l ? { selected: '' } : {}) },
-      [`${SQUADRE_TORNEO[l].pallino} ${SQUADRE_TORNEO[l].nome}`])),
-  ]);
-
-  function aggiornaAnteprima() {
-    const lette = gare.map(g => ({ ...g,
-      gol_a: valore(inputs.get(g.numero).a), gol_b: valore(inputs.get(g.numero).b) }));
-    const r = classificaTorneo(lette, selSpareggio.value || null);
-    anteprima.textContent =
-      `Classifica (${r.giocate}/6 gare): ` +
-      r.righe.map((x, i) => `${i + 1}. ${nomeSquadraTorneo(x.sq)} ${x.pt} pt`).join(' · ') +
-      (r.parita.length
-        ? ` — ⚠️ parità al 1° posto tra ${r.parita.map(nomeSquadraTorneo).join(' e ')}: servono i rigori, scegli chi li ha vinti qui sotto`
-        : '');
-  }
-
-  for (const g of gare) {
-    const ca = SQUADRE_TORNEO[g.squadra_a], cb = SQUADRE_TORNEO[g.squadra_b];
-    const casella = (v) => el('input', { class: 'input', type: 'number', min: 0, max: 99,
-      inputmode: 'numeric', placeholder: '–', value: v ?? '',
-      style: 'min-height:40px;width:64px;flex:none;text-align:center;font-weight:900' });
-    const inA = casella(g.gol_a), inB = casella(g.gol_b);
-    inA.addEventListener('input', aggiornaAnteprima);
-    inB.addEventListener('input', aggiornaAnteprima);
-    inputs.set(g.numero, { a: inA, b: inB });
-    blocco.append(el('div', { style: 'border:1px solid var(--bordo);border-radius:12px;padding:10px;margin-bottom:8px' }, [
-      el('div', { class: 'riga-sub', style: 'font-weight:700' },
-        [`Gara ${g.numero} · ${g.turno === 'ritorno' ? 'Ritorno' : 'Andata'} — riposa ${nomeSquadraTorneo(g.riposa)}`]),
-      el('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:6px' }, [
-        el('span', { style: `flex:1;min-width:0;font-weight:900;color:${ca.fg}` }, [`${ca.pallino} ${ca.nome}`]),
-        inA, el('span', { style: 'font-weight:900' }, ['–']), inB,
-        el('span', { style: `flex:1;min-width:0;text-align:right;font-weight:900;color:${cb.fg}` }, [`${cb.nome} ${cb.pallino}`]),
-      ]),
-    ]));
-  }
-  blocco.append(anteprima);
-
-  blocco.append(el('div', { class: 'campo' }, [
-    el('label', { class: 'campo-label' }, ['🥅 Rigori ad oltranza (solo se restano pari al 1° posto)']),
-    selSpareggio,
-  ]));
-  selSpareggio.addEventListener('change', aggiornaAnteprima);
-  aggiornaAnteprima();
-
-  // Marcatori: stessa logica delle partite normali (gli allenatori non segnano)
-  blocco.append(el('div', { class: 'sezione-titolo', style: 'margin-top:12px' }, ['⚽ Marcatori della serata']));
-  blocco.append(el('div', { class: 'riga-sub' }, ['I marcatori si salvano quando le 6 gare sono complete.']));
-  const schierati = (squadre.length ? squadre : iscritti.filter(g => !g.in_attesa))
-    .filter(g => g.ruolo !== 'allenatore');
-  const inputGol = new Map(); const inputAuto = new Map();
-  for (const g of schierati) {
-    const esiste = golEsistenti.get(g.id);
-    const n = el('input', { class: 'input', type: 'number', min: 0, max: 20,
-      value: esiste?.gol || 0, style: 'min-height:36px;max-width:70px' });
-    const a = el('input', { type: 'checkbox', ...(esiste?.autogol ? { checked: '' } : {}) });
-    inputGol.set(g.id, n); inputAuto.set(g.id, a);
-    const sq = (g.squadra || '').toUpperCase();
-    blocco.append(el('div', { class: 'riga', style: 'padding:5px 0' }, [
-      avatar(g, 28), el('div', { class: 'riga-testo' }, [
-        el('span', { style: 'font-size:14px;font-weight:600' }, [nomeProfilo(g)]),
-        el('span', { class: 'badge badge-grigio', style: 'margin-left:6px' },
-          [SQUADRE_TORNEO[sq] ? `${SQUADRE_TORNEO[sq].pallino} ${SQUADRE_TORNEO[sq].nome}` : '?']),
-      ]),
-      el('label', { style: 'display:flex;align-items:center;gap:4px;font-size:12px' }, [a, ' autogol']),
-      n,
-    ]));
-  }
-
-  blocco.append(el('button', { class: 'btn btn-arancio btn-blocco', onclick: async (e) => {
-    try {
-      const daSalvare = [];
-      for (const g of gare) {
-        const a = valore(inputs.get(g.numero).a), b = valore(inputs.get(g.numero).b);
-        if ((a === null) !== (b === null)) {
-          toast(`Gara ${g.numero}: inserisci entrambi i gol (oppure lasciali vuoti).`, 'errore'); return;
-        }
-        if (a !== null && (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0)) {
-          toast(`Gara ${g.numero}: i gol devono essere numeri interi da 0 in su.`, 'errore'); return;
-        }
-        daSalvare.push({ numero: g.numero, gol_a: a, gol_b: b });
-      }
-      const completo = daSalvare.every(g => g.gol_a !== null);
-      if (p.stato === 'giocata' && !completo) {
-        toast('Il torneo è già chiuso: per correggere un risultato compila tutte e 6 le gare.', 'errore'); return;
-      }
-
-      const marcatori = [];
-      const golPerSquadra = {};
-      for (const [id, input] of inputGol) {
-        const gol = Number(input.value) || 0;
-        const g = schierati.find(x => x.id === id);
-        const miaSq = (g?.squadra || '').toUpperCase();
-        if (gol > 0) {
-          marcatori.push({ user_id: id, gol, autogol: false });
-          golPerSquadra[miaSq] = (golPerSquadra[miaSq] || 0) + gol;
-        }
-        if (inputAuto.get(id).checked) marcatori.push({ user_id: id, gol: 1, autogol: true });
-      }
-
-      if (completo) {
-        // Controllo: i gol assegnati ai giocatori di ogni squadra devono
-        // coincidere col totale dei gol di quella squadra nelle sue 4 gare.
-        const totali = {};
-        for (const g of daSalvare) {
-          const def = gare.find(x => x.numero === g.numero);
-          totali[def.squadra_a] = (totali[def.squadra_a] || 0) + g.gol_a;
-          totali[def.squadra_b] = (totali[def.squadra_b] || 0) + g.gol_b;
-        }
-        const discrepanze = lettere.filter(l => (golPerSquadra[l] || 0) !== (totali[l] || 0));
-        const haAutogol = marcatori.some(m => m.autogol);
-        if (discrepanze.length || haAutogol) {
-          const righe = discrepanze.map(l =>
-            `${nomeSquadraTorneo(l)}: giocatori ${golPerSquadra[l] || 0} vs gare ${totali[l] || 0}`);
-          const continua = confirm(
-            `⚠️ Controllo gol:\n${righe.join('\n') || 'nessuna discrepanza sui totali,'}` +
-            `${haAutogol ? '\nCon più squadre un autogol non viene assegnato in automatico a una squadra avversaria: verificalo tu nei risultati.' : ''}` +
-            `\n\nSalvare comunque?`);
-          if (!continua) return;
-        }
-      }
-
-      e.target.disabled = true;
-      const chiuso = await impostaTorneo(p.id, daSalvare, completo ? marcatori : null, selSpareggio.value || null);
-      const giocate = daSalvare.filter(g => g.gol_a !== null).length;
-      toast(chiuso
-        ? (p.stato === 'giocata' ? 'Risultati aggiornati.' : 'Torneo concluso, votazione aperta! ⭐')
-        : `Risultati salvati (${giocate}/6 gare).`);
-      await ricarica(); return;
-    } catch (err) { toast(err.message, 'errore'); }
-    e.target.disabled = false;
-  }}, [p.stato === 'giocata' ? '💾 Aggiorna risultati e marcatori' : '💾 Salva risultati (a 6 gare chiude e APRE la votazione)']));
 }
 
 /* ================= UTENTI ================= */

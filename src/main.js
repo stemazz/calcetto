@@ -3,7 +3,7 @@
 // ============================================================================
 import { sb } from './supabase.js';
 import { verificaConfig } from './config.js';
-import { state, caricaProfilo, precaricaProfili, sonoAdmin } from './state.js';
+import { state, caricaProfilo, precaricaProfili, sonoAdmin, sonoAdminOTuttofare } from './state.js';
 import { el } from './ui.js';
 import { aggiornaStatoVotazioni } from './api.js';
 import { renderizzaAuth } from './pages/auth.js';
@@ -16,6 +16,7 @@ import { renderizzaConfronto } from './pages/confronto.js';
 import { renderizzaCassa } from './pages/cassa.js';
 import { renderizzaProfilo } from './pages/profilo.js';
 import { renderizzaAdmin } from './pages/admin.js';
+import { renderizzaGestione } from './pages/gestione.js';
 
 const app = document.getElementById('app');
 const header = document.getElementById('header');
@@ -40,7 +41,8 @@ document.getElementById('btn-esci').addEventListener('click', async () => {
   location.hash = '';
   location.reload();
 });
-document.getElementById('btn-admin').addEventListener('click', () => { location.hash = '#/admin'; });
+// Admin → area Admin completa; tuttofare → pagina ridotta "Gestione partite" (solo risultati dei tornei)
+document.getElementById('btn-admin').addEventListener('click', () => { location.hash = sonoAdmin() ? '#/admin' : '#/gestione'; });
 
 /** Mostra/nasconde header e menu in base al login */
 function mostraNav(mostra) {
@@ -87,7 +89,9 @@ async function instrada() {
   if (!verificaConfig(app)) return;
   if (!state.sessione) { mostraNav(false); renderizzaAuth(app); return; }
   mostraNav(true);
-  document.getElementById('btn-admin').hidden = !sonoAdmin();
+  const btnAdmin = document.getElementById('btn-admin');
+  btnAdmin.hidden = !sonoAdminOTuttofare();
+  btnAdmin.title = sonoAdmin() ? 'Area Admin' : 'Gestione partite';
   let route;
   if (recuperoPasswordInCorso) {
     // Si consuma una volta sola: non deve bloccare la navigazione normale
@@ -113,6 +117,9 @@ async function instrada() {
       case 'cassa':       await renderizzaCassa(app); break;
       case 'profilo':     await renderizzaProfilo(app, parametro); break;
       case 'reimposta':   await renderizzaProfilo(app, null, true); break; // nuova password
+      case 'gestione':    if (sonoAdminOTuttofare()) await renderizzaGestione(app);
+                          else location.hash = '#/home';
+                          break;
       case 'admin':       if (sonoAdmin()) await renderizzaAdmin(app, parametro);
                           else location.hash = '#/home';
                           break;

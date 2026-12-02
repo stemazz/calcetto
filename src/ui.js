@@ -1,6 +1,7 @@
 // ============================================================================
 // Utilità di interfaccia: creazione elementi, date, toast, avatar, ecc.
 // ============================================================================
+import { numeroGare, giriPartita, DURATA_GARA_MIN } from './torneo.js';
 
 /** Crea un elemento DOM: el('div', {class:'card', onclick: fn}, [figli...]) */
 export function el(tag, attrs = {}, children = []) {
@@ -219,7 +220,8 @@ export function testoInvitoPartita(p) {
     p.luogo ? `${PIN} ${p.luogo}` : null,
     `${PERSONE} Posti disponibili: ${p.max_giocatori}`,
     p.formato === 'torneo'
-      ? `🏆 Mini-torneo serale: 3 squadre (Verde, Rossa, Gialla), 6 gare da 18' con voti e ruoli, poi cena tutti insieme!`
+      ? `🏆 Mini-torneo serale: ${p.num_squadre || 3} squadre da ${p.giocatori_per_squadra || 5}, ` +
+        `${numeroGare(p.num_squadre || 3, giriPartita(p))} gare da ${DURATA_GARA_MIN}' con voti e ruoli, poi cena tutti insieme!`
       : null,
     '',
     `Iscriviti qui ${PUNTA_DITO} ${link}`,

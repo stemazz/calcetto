@@ -96,7 +96,7 @@ async function schedaVotazione(app, matchId) {
     el('div', { class: 'hero-data', style: 'font-size:20px' }, [fmtData(p.data)]),
     el('div', { class: 'hero-luogo' },
       [p.formato === 'torneo'
-        ? '🏆 Mini-torneo triangolare · 6 gare · Verde, Rossa, Gialla'
+        ? `🏆 Mini-torneo · ${p.num_squadre || 3} squadre · ${p.giocatori_per_squadra || 5} per squadra`
         : `Risultato: A ${p.gol_squadra_a ?? '?'} – ${p.gol_squadra_b ?? '?'} B` +
           (p.num_squadre > 2 ? ` · ${p.num_squadre} squadre` : '')]),
     el('div', { style: 'display:flex;gap:8px' }, [

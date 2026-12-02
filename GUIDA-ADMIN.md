@@ -48,11 +48,17 @@
 💡 **Tutto il resto** (iscriversi, votare, vedere statistiche) i giocatori lo fanno da soli
 dalla app: Home → iscrizione rapida; menu ⭐ Voti → vota gli avversari; menu 📊 Statistiche.
 
-## 8️⃣ Mini-torneo serale a 3 squadre (6 gare)
-**Prima volta:** esegui `supabase/migration-torneo.sql` nel SQL Editor di Supabase (è idempotente, si può rilanciare).
+## 8️⃣ Mini-torneo serale (3–6 squadre)
+**Prima volta:** esegui nel SQL Editor di Supabase, in quest'ordine, `supabase/migration-torneo.sql` e poi `supabase/migration-torneo-flessibile.sql` (entrambe idempotenti, si possono rilanciare).
 
-1. **Crea la partita:** Admin → Nuova partita → *Formato* = "Mini-torneo triangolare". Posti (15), squadre (3) e giocatori per squadra (5) si impostano da soli. Gli utenti si iscrivono come a una partita normale (l'invito WhatsApp indica il formato).
-2. **Forma le squadre e i ruoli** come al solito: A = 🟢 Verde, B = 🔴 Rossa, C = 🟡 Gialla. Allenatore/Jolly/Giocatore funzionano come prima.
-3. **Nella pagina della partita** tutti vedono il calendario delle 6 gare, la classifica (3/1/0 punti; parità: scontri diretti, differenza reti, gol fatti, rigori), la quota campo (la prima non paga, gli altri 10 versano 10 €) e i cambi portiere (0'00, 3'30, 7'00, 10'30, 14'00).
-4. **Risultati:** Admin → Gestisci partita → "Risultati del torneo". Puoi salvare gara per gara durante la serata. Se restano pari al 1° posto, scegli la squadra che ha vinto i rigori.
-5. **Alla 6ª gara completata** la partita passa a "giocata", si apre la votazione (si vota solo chi era in squadra avversaria; gli allenatori sono votabili da tutti) e i marcatori vengono salvati. Statistiche (V/P/S) contano ogni singola gara.
+1. **Crea la partita:** Admin → Nuova partita → *Formato* = "Mini-torneo serale". Scegli:
+   - **N° squadre (3–6)** e **giocatori per squadra (3–12)**: i posti si calcolano da soli (es. 3 × 5 = 15 giocatori, 4 × 5 = 20).
+   - **Calendario:** *andata e ritorno* oppure *solo andata*. Con 3 squadre e andata/ritorno sono le 6 gare del documento; con 4 squadre "solo andata" sono 6 gare, "andata e ritorno" 12; con 5 squadre 10 o 20.
+   Il riepilogo sotto il form mostra quante gare escono.
+2. **Squadre e ruoli:** come per le partite normali (Verde, Rossa, Gialla, Blu, Arancio, Viola = A–F). Allenatore/Jolly/Giocatore funzionano come prima. Squadre, giocatori e calendario si possono cambiare finché non ci sono risultati.
+3. **Pagina della partita:** tutti vedono il calendario con i risultati, la classifica (3/1/0 punti; parità: scontri diretti, differenza reti, gol fatti, rigori), la quota campo (la prima non paga, gli altri versano 10 € a testa) e i cambi portiere.
+4. **Risultati:** Admin → Gestisci partita → "Risultati del torneo". Si salva anche una gara alla volta. Con parità al 1° posto scegli chi ha vinto i rigori.
+5. **A gare complete** la partita passa a "giocata", si apre la votazione (si vota solo chi era in squadra avversaria; gli allenatori sono votabili da tutti) e si salvano i marcatori. Le statistiche (V/P/S) contano ogni gara.
+
+### Il tuttofare può inserire i risultati
+I profili marcati "tuttofare" (Admin → Utenti → 🌟) vedono nell'intestazione il pulsante ⚙️ **Gestione partite**: una pagina ridotta con SOLO i mini-tornei, dove possono inserire i risultati delle gare e i marcatori (e correggerli). Non possono creare/modificare partite, iscrizioni, squadre, utenti, cassa o impostazioni: il blocco è anche nel database.

@@ -5,9 +5,14 @@
 // ============================================================================
 import { el, avatar, nomeProfilo } from '../ui.js';
 import {
-  SQUADRE_TORNEO, DURATA_GARA_MIN, QUOTA_CAMPO_EURO, PAGANTI_TORNEO,
+  SQUADRE_TORNEO, DURATA_GARA_MIN, quotaCampo, giriPartita, letterePerSquadre,
   nomeSquadraTorneo, garePerNumero, garaGiocata, classificaTorneo, turniPortiere,
 } from '../torneo.js';
+
+const nSquadre = (p) => p.num_squadre || 3;
+const perSquadra = (p) => p.giocatori_per_squadra || 5;
+/** Colonne della griglia: 3 al massimo, 2 con 4 squadre (così i nomi restano leggibili da telefono) */
+const colonneGriglia = (n) => (n === 4 ? 2 : Math.min(n, 3));
 
 const etichettaSq = (l) => {
   const s = SQUADRE_TORNEO[l];
@@ -19,9 +24,9 @@ export const PALETTE_TORNEO = Object.fromEntries(Object.entries(SQUADRE_TORNEO).
   [l, { bg: s.bg, fg: s.fg, nome: `${s.pallino} Squadra ${s.nome}` }]));
 
 /** Calendario delle 6 gare con i risultati (o "vs" se non ancora giocate) */
-function cardCalendario(gare) {
+function cardCalendario(p, gare) {
   return el('div', { class: 'card' }, [
-    el('div', { class: 'card-titolo' }, [`🏆 Torneo triangolare · 6 gare da ${DURATA_GARA_MIN}'`]),
+    el('div', { class: 'card-titolo' }, [`🏆 Mini-torneo · ${nSquadre(p)} squadre · ${gare.length} gare da ${DURATA_GARA_MIN}'`]),
     ...gare.map(g => {
       const ca = SQUADRE_TORNEO[g.squadra_a], cb = SQUADRE_TORNEO[g.squadra_b];
       const giocata = garaGiocata(g);
@@ -34,14 +39,15 @@ function cardCalendario(gare) {
         el('div', { class: 'torneo-punteggio' + (giocata ? '' : ' da-giocare') },
           [giocata ? `${g.gol_a} – ${g.gol_b}` : 'vs']),
         el('div', { class: 'torneo-sq dx', style: `color:${cb.fg}` }, [`${cb.nome} ${cb.pallino}`]),
-        el('div', { class: 'torneo-riposo torneo-gara-riposa' }, [`riposa ${nomeSquadraTorneo(g.riposa)}`]),
+        g.riposa ? el('div', { class: 'torneo-riposo torneo-gara-riposa' }, [`riposa ${nomeSquadraTorneo(g.riposa)}`]) : null,
       ]);
     }),
   ]);
 }
 
 /** Classifica con i criteri del regolamento + vincitore e quota campo */
-function cardClassifica(gare, spareggio) {
+function cardClassifica(p, gare, spareggio) {
+  const q = quotaCampo(nSquadre(p), perSquadra(p));
   const r = classificaTorneo(gare, spareggio);
   if (!r.giocate) return null;
 
@@ -50,7 +56,7 @@ function cardClassifica(gare, spareggio) {
     el('thead', {}, [el('tr', {}, intestazione.map((t, i) => el('th', { class: i === 8 ? 'pt' : '' }, [t])))]),
     el('tbody', {}, r.righe.map((x, i) => el('tr', {}, [
       el('td', { style: `font-weight:800;color:${SQUADRE_TORNEO[x.sq].fg}` },
-        [`${['🥇', '🥈', '🥉'][i]} ${SQUADRE_TORNEO[x.sq].nome}`]),
+        [`${['🥇', '🥈', '🥉'][i] || (i + 1) + '°'} ${SQUADRE_TORNEO[x.sq].nome}`]),
       el('td', {}, [x.g]), el('td', {}, [x.v]), el('td', {}, [x.n]), el('td', {}, [x.p]),
       el('td', {}, [x.gf]), el('td', {}, [x.gs]),
       el('td', {}, [x.dr > 0 ? `+${x.dr}` : String(x.dr)]),
@@ -64,8 +70,8 @@ function cardClassifica(gare, spareggio) {
     corpo.push(el('div', { class: 'torneo-vincitore', style: `background:${s.bg};color:${s.fg}` }, [
       `🏆 Vince la squadra ${s.nome}!`,
       el('div', { class: 'torneo-vincitore-sub' }, [
-        `💶 Quota campo: ${s.nome} non paga nulla, gli altri ${PAGANTI_TORNEO} giocatori versano ` +
-        `${QUOTA_CAMPO_EURO} € a testa (totale ${PAGANTI_TORNEO * QUOTA_CAMPO_EURO} €).`]),
+        `💶 Quota campo: ${s.nome} non paga nulla, gli altri ${q.paganti} giocatori versano ` +
+        `${q.euro} € a testa (totale ${q.totale} €).`]),
     ]));
   } else if (r.parita.length) {
     corpo.push(el('div', { class: 'torneo-vincitore', style: 'background:#fff1e0;color:var(--arancio-scuro)' }, [
@@ -74,8 +80,8 @@ function cardClassifica(gare, spareggio) {
     ]));
   } else {
     corpo.push(el('div', { class: 'riga-sub', style: 'margin-top:8px' }, [
-      `Classifica provvisoria: ${r.giocate} gare su 6. ` +
-      `Quota campo: la squadra prima non paga, gli altri ${PAGANTI_TORNEO} versano ${QUOTA_CAMPO_EURO} € a testa.`]));
+      `Classifica provvisoria: ${r.giocate} gare su ${gare.length}. ` +
+      `Quota campo: la squadra prima non paga, gli altri ${q.paganti} versano ${q.euro} € a testa.`]));
   }
   corpo.push(el('div', { class: 'riga-sub', style: 'margin-top:8px' }, [
     'Vittoria 3 punti · pareggio 1 · sconfitta 0. Parità: 1) punti 2) scontri diretti 3) differenza reti 4) gol fatti 5) rigori.']));
@@ -84,8 +90,8 @@ function cardClassifica(gare, spareggio) {
 }
 
 /** Turni portiere: ogni gara ha 5 cambi, ognuno para una volta (parità di minutaggio) */
-function cardPortieri(squadre) {
-  const colonne = ['A', 'B', 'C'].map(l => {
+function cardPortieri(p, squadre) {
+  const colonne = letterePerSquadre(nSquadre(p)).map(l => {
     const giocatori = squadre
       .filter(g => (g.squadra || '').toUpperCase() === l && g.ruolo !== 'allenatore')
       .sort((a, b) => nomeProfilo(a).localeCompare(nomeProfilo(b), 'it'));
@@ -96,9 +102,9 @@ function cardPortieri(squadre) {
   return el('div', { class: 'card' }, [
     el('div', { class: 'card-titolo' }, ['🧤 Cambi portiere (in ogni gara)']),
     el('div', { class: 'riga-sub', style: 'margin-bottom:8px' }, [
-      `Ogni gara da ${DURATA_GARA_MIN}' ha 5 turni in porta da circa 3'30": ogni giocatore para una volta per gara. ` +
-      'A fine torneo tutti hanno giocato 72 minuti (circa 14-15 in porta e 57-58 in movimento).']),
-    el('div', { class: 'squadre-grid', style: 'grid-template-columns:repeat(3,1fr)' }, colonne.map(({ l, turni }) =>
+      `In ogni gara da ${DURATA_GARA_MIN}' ci sono tanti turni in porta quanti sono i giocatori della squadra, ` +
+      'a intervalli uguali: ognuno para una volta per gara.']),
+    el('div', { class: 'squadre-grid', style: `grid-template-columns:repeat(${colonneGriglia(nSquadre(p))},1fr)` }, colonne.map(({ l, turni }) =>
       el('div', { class: 'squadra-col', style: `background:${SQUADRE_TORNEO[l].bg}` }, [
         el('div', { style: `font-weight:900;font-size:13px;margin-bottom:6px;color:${SQUADRE_TORNEO[l].fg}` },
           [etichettaSq(l)]),
@@ -112,14 +118,15 @@ function cardPortieri(squadre) {
 }
 
 /** Regolamento anti-freddo del documento, richiudibile */
-function cardRegolamento() {
+function cardRegolamento(p) {
+  const q = quotaCampo(nSquadre(p), perSquadra(p));
   return el('details', { class: 'card torneo-regolamento' }, [
     el('summary', { class: 'card-titolo', style: 'cursor:pointer;margin-bottom:0' }, ['🧥 Regolamento anti-freddo']),
     el('ul', { style: 'margin:10px 0 0;padding-left:20px;line-height:1.6;font-size:14px' }, [
-      el('li', {}, ["Nei 18' di riposo: coprirsi subito con felpa o maglia termica, mai restare seduti a bordo campo (mobilità leggera), bere solo acqua a temperatura ambiente."]),
+      el('li', {}, ["Quando la tua squadra riposa: coprirsi subito con felpa o maglia termica, mai restare seduti a bordo campo (mobilità leggera), bere solo acqua a temperatura ambiente."]),
       el('li', {}, ['Punteggi: 3 punti per la vittoria, 1 per il pareggio, 0 per la sconfitta.']),
       el('li', {}, ['Parità in classifica: 1) punti 2) scontri diretti 3) differenza reti generale 4) gol fatti 5) rigori ad oltranza.']),
-      el('li', {}, [`Quota campo: la squadra prima classificata non paga nulla; gli altri ${PAGANTI_TORNEO} giocatori versano ${QUOTA_CAMPO_EURO} € a testa.`]),
+      el('li', {}, [`Quota campo: la squadra prima classificata non paga nulla; gli altri ${q.paganti} giocatori versano ${q.euro} € a testa.`]),
       el('li', {}, ['🍽️ Terzo tempo obbligatorio: a seguire cena tutti insieme. È questo il vero scopo della serata, non il calcetto!']),
     ]),
   ]);
@@ -127,11 +134,13 @@ function cardRegolamento() {
 
 /** Calendario + classifica: vanno subito sotto l'intestazione della partita */
 export function carteTorneoRisultati(p, gareDb) {
-  const gare = garePerNumero(gareDb);
-  return [cardCalendario(gare), cardClassifica(gare, p.torneo_spareggio || null)].filter(Boolean);
+  const gare = garePerNumero(gareDb, nSquadre(p), giriPartita(p));
+  return [cardCalendario(p, gare), cardClassifica(p, gare, p.torneo_spareggio || null)].filter(Boolean);
 }
 
 /** Turni portiere + regolamento: vanno dopo la card delle squadre */
-export function carteTorneoSquadre(squadre) {
-  return [cardPortieri(squadre || []), cardRegolamento()].filter(Boolean);
+export function carteTorneoSquadre(p, squadre) {
+  return [cardPortieri(p, squadre || []), cardRegolamento(p)].filter(Boolean);
 }
+
+export { colonneGriglia };
